@@ -10,7 +10,7 @@
   const COLORS = ['#5b4bff', '#a3338f', '#e5484d', '#f76b15', '#f5b400', '#1f9d6b', '#12a594', '#0090ff', '#d6409f', '#6b7280'];
   const DAY_OPTIONS = [0, 1, 2, 3, 4, 5, 6, 7, 10, 14];
   const LS_URL = 'tk_url', LS_TOKEN = 'tk_token', LS_SCALE = 'tk_scale';
-  const SCALES = [['Küçük', 0.88], ['Normal', 1], ['Büyük', 1.12]];
+  const SCALE_MIN = 80, SCALE_MAX = 130, SCALE_STEP = 5; // yüzde
 
   // Görünüm boyutu: tüm sayfayı orantılı küçültür/büyütür (bu cihazda saklanır).
   function applyScale(s) {
@@ -18,6 +18,7 @@
     document.documentElement.style.setProperty('--ui-scale', String(s));
   }
   const currentScale = () => parseFloat(localStorage.getItem(LS_SCALE)) || 1;
+  const scalePct = () => Math.min(SCALE_MAX, Math.max(SCALE_MIN, Math.round((currentScale() * 100) / SCALE_STEP) * SCALE_STEP));
   applyScale(currentScale());
 
   const $app = document.getElementById('app');
@@ -74,7 +75,15 @@
   }
 
   const initials = (name) => String(name).split(/\s+/).filter(Boolean).map((w) => w[0]).join('').slice(0, 2).toLocaleUpperCase('tr-TR');
-  const badge = (b) => `<span class="badge" style="--c:${esc(b.color)};--ci:${inkOn(b.color)}">${esc(initials(b.name))}</span>`;
+  // Logo: bankanın alan adından (elle girilmişse o, yoksa gönderen adresinin @ sonrası) favicon.
+  const senderDomain = (b) => String((b.senders || [])[0] || '').split('@').pop().trim().toLowerCase();
+  const logoDomain = (b) => b.logoDomain || senderDomain(b);
+  const badge = (b) => {
+    const d = logoDomain(b);
+    const style = `--c:${esc(b.color)};--ci:${inkOn(b.color)}`;
+    if (!/^[a-z0-9.-]+\.[a-z]{2,}$/.test(d)) return `<span class="badge" style="${style}"><i>${esc(initials(b.name))}</i></span>`;
+    return `<span class="badge logo" style="${style}"><img src="https://www.google.com/s2/favicons?domain=${esc(d)}&amp;sz=128" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.classList.add('nologo')"><i>${esc(initials(b.name))}</i></span>`;
+  };
   const bankOf = (st) => state.banks.find((b) => b.id === st.bankId) || { name: st.bankName || 'Banka', color: '#6b7280' };
 
   let toastTimer;
@@ -279,9 +288,15 @@
       <p class="hint" style="margin-top:0">Alarmları iPhone'daki Kestirme otomasyonu her gün, çalacağı günün sabahı kurar. Otomasyonun saati, en erken hatırlatma saatinden önce olmalı.</p>
 
       <div class="group-title">Görünüm boyutu</div>
-      <div class="group"><div class="segmented" role="group" aria-label="Görünüm boyutu">
-        ${SCALES.map(([label, s]) => `<button data-act="scale" data-v="${s}" aria-pressed="${currentScale() === s}">${label}</button>`).join('')}
-      </div></div>
+      <div class="group">
+        <div class="scale-row">
+          <span class="a-small" aria-hidden="true">A</span>
+          <input type="range" min="${SCALE_MIN}" max="${SCALE_MAX}" step="${SCALE_STEP}" value="${scalePct()}" data-scale-range aria-label="Görünüm boyutu">
+          <span class="a-big" aria-hidden="true">A</span>
+        </div>
+        <div class="row"><span>Boyut</span><span class="val"><b id="scale-val">%${scalePct()}</b>${scalePct() !== 100 ? ' · <button class="link" data-act="scale-reset">%100\'e dön</button>' : ''}</span></div>
+      </div>
+      <p class="hint" style="margin-top:0">Kaydırıcıyı bırakınca tüm uygulama bu boyuta geçer.</p>
 
       <div class="group-title">Tarama</div>
       <div class="group">
@@ -382,6 +397,10 @@
         </div>
         <p class="hint">Birden çok adresi virgülle ayır. Anahtar kelime yazarsan sadece konusunda ya da metninde bu kelime geçen mailler işlenir.</p>
 
+        <div class="group-title">Logo</div>
+        <div class="group"><label class="row stack"><span>Logo için web sitesi <em>· isteğe bağlı</em></span><input name="logoDomain" value="${esc(b.logoDomain || '')}" placeholder="${esc(senderDomain(b) || 'banka.com.tr')}" inputmode="url" autocapitalize="off" spellcheck="false"></label></div>
+        <p class="hint">Boş bırakırsan logo, gönderen adresindeki alan adından alınır. Logo yanlış çıkarsa bankanın web sitesini yaz (ör. garantibbva.com.tr).</p>
+
         <div class="group-title">Hesap kesim aralığı</div>
         <div class="group">
           <label class="row"><span>Başlangıç günü</span><select name="windowStart">${days(b.windowStart)}</select></label>
@@ -401,7 +420,7 @@
       onSave: async (f) => {
         await mutate('saveBank', {
           bank: {
-            id: bank?.id, name: f.name.value, color: f.color.value, senders: f.senders.value, keyword: f.keyword.value,
+            id: bank?.id, name: f.name.value, color: f.color.value, senders: f.senders.value, keyword: f.keyword.value, logoDomain: f.logoDomain.value,
             windowStart: +f.windowStart.value, windowEnd: +f.windowEnd.value,
             amountLabels: f.amountLabels.value, dueLabels: f.dueLabels.value, active: f.active.checked,
           },
@@ -438,9 +457,9 @@
           statementSheet(null); break;
         case 'edit-bank': bankSheet(state.banks.find((b) => b.id === id)); break;
         case 'add-bank': bankSheet(null); break;
-        case 'scale':
-          localStorage.setItem(LS_SCALE, t.dataset.v);
-          applyScale(parseFloat(t.dataset.v));
+        case 'scale-reset':
+          localStorage.setItem(LS_SCALE, '1');
+          applyScale(1);
           render();
           break;
         case 'rem-add': remDraft.push({ daysBefore: 3, time: '09:00' }); render(); break;
@@ -468,7 +487,22 @@
     }
   });
 
+  // Boyut kaydırıcısı: sürüklerken sadece yüzde yazısı değişir (parmağın altındaki çubuk oynamasın),
+  // bırakınca uygulanır ve kaydedilir.
+  document.addEventListener('input', (e) => {
+    if (!e.target.matches('[data-scale-range]')) return;
+    const v = document.getElementById('scale-val');
+    if (v) v.textContent = '%' + e.target.value;
+  });
+
   document.addEventListener('change', (e) => {
+    if (e.target.matches('[data-scale-range]')) {
+      const s = +e.target.value / 100;
+      localStorage.setItem(LS_SCALE, String(s));
+      applyScale(s);
+      render();
+      return;
+    }
     const el = e.target.closest('[data-rem]');
     if (!el || !remDraft) return;
     const r = remDraft[+el.dataset.i];
