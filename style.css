@@ -48,12 +48,16 @@ svg { width: 1.25rem; height: 1.25rem; fill: none; stroke: currentColor; stroke-
 .num { font-variant-numeric: tabular-nums; }
 
 /* ---------- başlık ---------- */
+/* iOS, saat çubuğunun altındaki şeridi kendiliğinden bulanıklaştırıyor. Bu yüzden başlık yapışkan değil
+   (iOS'taki büyük başlıklar gibi sayfayla kayar) ve o şeridin altından başlar. Kaydırınca içerik saat
+   çubuğunun altına girmesin diye en üstte, güvenli alan yüksekliğinde düz bir şerit sabit durur. */
 .hdr {
-  position: sticky; top: 0; z-index: 5;
-  padding: calc(env(safe-area-inset-top) + 0.5rem) 1.125rem 0.5rem;
-  background: color-mix(in srgb, var(--bg) 84%, transparent);
-  backdrop-filter: saturate(180%) blur(1.25rem);
-  -webkit-backdrop-filter: saturate(180%) blur(1.25rem);
+  position: relative; z-index: 5;
+  padding: calc(env(safe-area-inset-top) + 1.75rem) 1.125rem 0.5rem;
+}
+body::after {
+  content: ""; position: fixed; left: 0; right: 0; top: 0; z-index: 20; pointer-events: none;
+  height: env(safe-area-inset-top); background: var(--bg);
 }
 .hdr-row { display: flex; align-items: flex-end; justify-content: space-between; gap: 0.75rem; max-width: 40rem; margin: 0 auto; }
 .eyebrow { margin: 0; color: var(--muted); font-size: 0.8125rem; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
@@ -310,25 +314,30 @@ input.switch:checked::after { transform: translateX(1.25rem); }
   --line: rgba(80, 80, 120, .14); --fill: rgba(100, 100, 150, .1); --fill-strong: rgba(100, 100, 150, .2);
   --accent: #6d4aff; --radius: 1.75rem; --border: 1px solid rgba(255, 255, 255, .85);
   --shadow: 0 0.5rem 2rem rgba(60, 40, 160, .08);
-  --grad: linear-gradient(135deg, #6d4aff 0%, #c026d3 55%, #fb7185 100%);
-  --blob1: rgba(167, 139, 250, .55); --blob2: rgba(244, 114, 182, .4); --blob3: rgba(56, 189, 248, .35);
+  --grad: linear-gradient(135deg, #5b4bff 0%, #7a5cf5 55%, #a585f0 100%);
+  --blob1: rgba(167, 139, 250, .5); --blob2: rgba(216, 180, 254, .35); --blob3: rgba(125, 211, 252, .3);
 }
 :root[data-theme="aurora"][data-dark] {
   --bg: #08081a; --card: rgba(255, 255, 255, .06); --text: #f3f3fb; --muted: #9c9cba;
   --line: rgba(255, 255, 255, .08); --fill: rgba(255, 255, 255, .08); --fill-strong: rgba(255, 255, 255, .16);
   --accent: #9d8bff; --border: 1px solid rgba(255, 255, 255, .08); --shadow: none;
-  --blob1: rgba(109, 74, 255, .35); --blob2: rgba(192, 38, 211, .22); --blob3: rgba(14, 165, 233, .18);
+  --blob1: rgba(109, 74, 255, .32); --blob2: rgba(139, 92, 246, .18); --blob3: rgba(14, 165, 233, .15);
 }
-[data-theme="aurora"] body::before {
-  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+[data-theme="aurora"] body::before, [data-theme="aurora"] body::after {
+  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; height: auto;
   background:
     radial-gradient(55% 40% at 10% 5%, var(--blob1), transparent 70%),
     radial-gradient(50% 35% at 95% 20%, var(--blob2), transparent 70%),
     radial-gradient(60% 40% at 50% 100%, var(--blob3), transparent 70%);
 }
+/* üst şerit: aynı renkli zemin, sadece saat çubuğu yüksekliği kadarı görünür */
+[data-theme="aurora"] body::after {
+  z-index: 20; background-color: var(--bg);
+  clip-path: inset(0 0 calc(100% - env(safe-area-inset-top)) 0);
+}
 [data-theme="aurora"] .pay, [data-theme="aurora"] .group, [data-theme="aurora"] .theme-tile { border: var(--border); }
-[data-theme="aurora"] .pay::before { inset: 0; width: auto; background: radial-gradient(60% 80% at 100% 0%, color-mix(in srgb, var(--c) 22%, transparent), transparent 70%); }
-[data-theme="aurora"] .hero { background: var(--grad); border-radius: 1.75rem; padding: 1.25rem 1.375rem; box-shadow: 0 1rem 2.5rem rgba(192, 38, 211, .28); }
+[data-theme="aurora"] .pay::before { inset: 0; width: auto; background: radial-gradient(60% 80% at 100% 0%, color-mix(in srgb, var(--c) 16%, transparent), transparent 70%); }
+[data-theme="aurora"] .hero { background: var(--grad); border-radius: 1.75rem; padding: 1.25rem 1.375rem; box-shadow: 0 1rem 2.5rem rgba(91, 75, 255, .25); }
 [data-theme="aurora"] .hero-amt { font-size: 2.25rem; }
 [data-theme="aurora"] .btn { border-radius: 999px; }
 [data-theme="aurora"] .btn.primary { background: var(--grad); }

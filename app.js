@@ -15,7 +15,7 @@
   // [kimlik, ad, kısa açıklama, önizleme: arka plan, kart, vurgu]
   const THEMES = [
     ['klasik', 'Klasik', 'Şu anki görünüm', '#f2f2f7', '#ffffff', 'linear-gradient(135deg,#a855f7,#4338ca)'],
-    ['aurora', 'Aurora', 'Renkli, cam efektli', 'radial-gradient(circle at 20% 15%,#c4b5fd,transparent 55%),radial-gradient(circle at 85% 30%,#f9a8d4,transparent 50%),#eef0fb', 'rgba(255,255,255,.75)', 'linear-gradient(135deg,#6d4aff,#c026d3,#fb7185)'],
+    ['aurora', 'Aurora', 'Renkli, cam efektli', 'radial-gradient(circle at 20% 15%,#c4b5fd,transparent 55%),radial-gradient(circle at 85% 30%,#e9d5ff,transparent 50%),#eef0fb', 'rgba(255,255,255,.75)', 'linear-gradient(135deg,#5b4bff,#7a5cf5,#a585f0)'],
     ['neon', 'Neon', 'Koyu, limon yeşili vurgu', '#0b0d12', '#171a22', '#c6f432'],
     ['minimal', 'Minimal', 'Sade siyah-beyaz', '#ffffff', '#ffffff', '#0a0a0a'],
   ];
