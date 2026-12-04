@@ -9,7 +9,16 @@
   const DEMO = new URLSearchParams(location.search).has('demo');
   const COLORS = ['#5b4bff', '#a3338f', '#e5484d', '#f76b15', '#f5b400', '#1f9d6b', '#12a594', '#0090ff', '#d6409f', '#6b7280'];
   const DAY_OPTIONS = [0, 1, 2, 3, 4, 5, 6, 7, 10, 14];
-  const LS_URL = 'tk_url', LS_TOKEN = 'tk_token';
+  const LS_URL = 'tk_url', LS_TOKEN = 'tk_token', LS_SCALE = 'tk_scale';
+  const SCALES = [['Küçük', 0.88], ['Normal', 1], ['Büyük', 1.12]];
+
+  // Görünüm boyutu: tüm sayfayı orantılı küçültür/büyütür (bu cihazda saklanır).
+  function applyScale(s) {
+    document.documentElement.style.zoom = String(s);
+    document.documentElement.style.setProperty('--ui-scale', String(s));
+  }
+  const currentScale = () => parseFloat(localStorage.getItem(LS_SCALE)) || 1;
+  applyScale(currentScale());
 
   const $app = document.getElementById('app');
   const $tabbar = document.getElementById('tabbar');
@@ -267,7 +276,12 @@
         <button class="btn primary" data-act="rem-save" ${dirty ? '' : 'disabled'}>Kaydet</button>
         <button class="btn soft" data-act="rem-add" ${remDraft.length >= 6 ? 'disabled' : ''}>${ICON.plus} Ekle</button>
       </div>
-      <p class="hint" style="margin-top:0">Alarmları iPhone'daki Kestirme otomasyonu her sabah kurar. Otomasyonun saati, en erken hatırlatma saatinden önce olmalı.</p>
+      <p class="hint" style="margin-top:0">Alarmları iPhone'daki Kestirme otomasyonu her gün, çalacağı günün sabahı kurar. Otomasyonun saati, en erken hatırlatma saatinden önce olmalı.</p>
+
+      <div class="group-title">Görünüm boyutu</div>
+      <div class="group"><div class="segmented" role="group" aria-label="Görünüm boyutu">
+        ${SCALES.map(([label, s]) => `<button data-act="scale" data-v="${s}" aria-pressed="${currentScale() === s}">${label}</button>`).join('')}
+      </div></div>
 
       <div class="group-title">Tarama</div>
       <div class="group">
@@ -424,6 +438,11 @@
           statementSheet(null); break;
         case 'edit-bank': bankSheet(state.banks.find((b) => b.id === id)); break;
         case 'add-bank': bankSheet(null); break;
+        case 'scale':
+          localStorage.setItem(LS_SCALE, t.dataset.v);
+          applyScale(parseFloat(t.dataset.v));
+          render();
+          break;
         case 'rem-add': remDraft.push({ daysBefore: 3, time: '09:00' }); render(); break;
         case 'rem-del': remDraft.splice(+t.dataset.i, 1); render(); break;
         case 'rem-save':
