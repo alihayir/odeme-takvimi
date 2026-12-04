@@ -7,13 +7,29 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Ödemeler">
-  <meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#f2f2f7">
   <meta name="robots" content="noindex">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/icon-180.png">
   <link rel="icon" type="image/png" href="icons/icon-192.png">
   <link rel="stylesheet" href="style.css">
+  <script>
+    /* Görünüm (tema, gece/gündüz, boyut) ilk çizimden önce uygulansın. */
+    (function () {
+      var r = document.documentElement, mq = window.matchMedia('(prefers-color-scheme: dark)');
+      window.tkLook = function () {
+        var m = localStorage.getItem('tk_mode') || 'auto';
+        var dark = m === 'dark' || (m === 'auto' && mq.matches);
+        if (dark) r.setAttribute('data-dark', ''); else r.removeAttribute('data-dark');
+        r.setAttribute('data-theme', localStorage.getItem('tk_theme') || 'klasik');
+        r.style.fontSize = (16 * (parseFloat(localStorage.getItem('tk_scale')) || 1)) + 'px';
+        var tc = document.querySelector('meta[name=theme-color]');
+        if (tc) tc.content = getComputedStyle(r).getPropertyValue('--bg').trim() || (dark ? '#000' : '#fff');
+      };
+      window.tkLook();
+      if (mq.addEventListener) mq.addEventListener('change', window.tkLook);
+    })();
+  </script>
   <title>Ödeme Takvimi</title>
 </head>
 <body>

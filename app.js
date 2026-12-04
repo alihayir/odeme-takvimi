@@ -9,17 +9,25 @@
   const DEMO = new URLSearchParams(location.search).has('demo');
   const COLORS = ['#5b4bff', '#a3338f', '#e5484d', '#f76b15', '#f5b400', '#1f9d6b', '#12a594', '#0090ff', '#d6409f', '#6b7280'];
   const DAY_OPTIONS = [0, 1, 2, 3, 4, 5, 6, 7, 10, 14];
-  const LS_URL = 'tk_url', LS_TOKEN = 'tk_token', LS_SCALE = 'tk_scale';
+  const LS_URL = 'tk_url', LS_TOKEN = 'tk_token', LS_SCALE = 'tk_scale', LS_MODE = 'tk_mode', LS_THEME = 'tk_theme';
   const SCALE_MIN = 80, SCALE_MAX = 130, SCALE_STEP = 5; // yüzde
+  const MODES = [['auto', 'Otomatik'], ['light', 'Gündüz'], ['dark', 'Gece']];
+  // [kimlik, ad, kısa açıklama, önizleme: arka plan, kart, vurgu]
+  const THEMES = [
+    ['klasik', 'Klasik', 'Şu anki görünüm', '#f2f2f7', '#ffffff', 'linear-gradient(135deg,#a855f7,#4338ca)'],
+    ['aurora', 'Aurora', 'Renkli, cam efektli', 'radial-gradient(circle at 20% 15%,#c4b5fd,transparent 55%),radial-gradient(circle at 85% 30%,#f9a8d4,transparent 50%),#eef0fb', 'rgba(255,255,255,.75)', 'linear-gradient(135deg,#6d4aff,#c026d3,#fb7185)'],
+    ['neon', 'Neon', 'Koyu, limon yeşili vurgu', '#0b0d12', '#171a22', '#c6f432'],
+    ['minimal', 'Minimal', 'Sade siyah-beyaz', '#ffffff', '#ffffff', '#0a0a0a'],
+  ];
 
-  // Görünüm boyutu: tüm sayfayı orantılı küçültür/büyütür (bu cihazda saklanır).
-  function applyScale(s) {
-    document.documentElement.style.zoom = String(s);
-    document.documentElement.style.setProperty('--ui-scale', String(s));
-  }
+  // Tema, gece/gündüz ve boyut bu cihazda saklanır; uygulaması index.html'deki tkLook()'ta.
+  // Boyut, kök yazı büyüklüğünü değiştirir (tüm ölçüler rem cinsinden olduğu için hepsi orantılı büyür/küçülür).
+  const look = () => (window.tkLook ? window.tkLook() : null);
   const currentScale = () => parseFloat(localStorage.getItem(LS_SCALE)) || 1;
   const scalePct = () => Math.min(SCALE_MAX, Math.max(SCALE_MIN, Math.round((currentScale() * 100) / SCALE_STEP) * SCALE_STEP));
-  applyScale(currentScale());
+  function applyScale(s) { localStorage.setItem(LS_SCALE, String(s)); look(); }
+  const currentMode = () => localStorage.getItem(LS_MODE) || 'auto';
+  const currentTheme = () => localStorage.getItem(LS_THEME) || 'klasik';
 
   const $app = document.getElementById('app');
   const $tabbar = document.getElementById('tabbar');
@@ -287,7 +295,17 @@
       </div>
       <p class="hint" style="margin-top:0">Alarmları iPhone'daki Kestirme otomasyonu her gün, çalacağı günün sabahı kurar. Otomasyonun saati, en erken hatırlatma saatinden önce olmalı.</p>
 
-      <div class="group-title">Görünüm boyutu</div>
+      <div class="group-title">Görünüm</div>
+      <div class="group">
+        <div class="row"><span>Mod</span>
+          <div class="seg" role="group" aria-label="Gece/gündüz modu">${MODES.map(([v, n]) =>
+            `<button data-act="mode" data-v="${v}" aria-pressed="${currentMode() === v}">${n}</button>`).join('')}</div></div>
+      </div>
+      <div class="themes">${THEMES.map(([v, n, d, bg, card, acc]) => `<button class="theme-tile" data-act="theme" data-v="${v}" aria-pressed="${currentTheme() === v}">
+          <span class="tt-prev" style="background:${bg}"><i style="background:${acc}"></i><b style="background:${card}"></b><b style="background:${card}"></b></span>
+          <strong>${n}</strong><small>${d}</small></button>`).join('')}</div>
+
+      <div class="group-title">Boyut</div>
       <div class="group">
         <div class="scale-row">
           <span class="a-small" aria-hidden="true">A</span>
@@ -458,9 +476,14 @@
         case 'edit-bank': bankSheet(state.banks.find((b) => b.id === id)); break;
         case 'add-bank': bankSheet(null); break;
         case 'scale-reset':
-          localStorage.setItem(LS_SCALE, '1');
           applyScale(1);
           render();
+          break;
+        case 'mode':
+          localStorage.setItem(LS_MODE, t.dataset.v); look(); render();
+          break;
+        case 'theme':
+          localStorage.setItem(LS_THEME, t.dataset.v); look(); render();
           break;
         case 'rem-add': remDraft.push({ daysBefore: 3, time: '09:00' }); render(); break;
         case 'rem-del': remDraft.splice(+t.dataset.i, 1); render(); break;
@@ -497,9 +520,7 @@
 
   document.addEventListener('change', (e) => {
     if (e.target.matches('[data-scale-range]')) {
-      const s = +e.target.value / 100;
-      localStorage.setItem(LS_SCALE, String(s));
-      applyScale(s);
+      applyScale(+e.target.value / 100);
       render();
       return;
     }
