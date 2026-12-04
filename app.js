@@ -506,9 +506,10 @@
     const el = e.target.closest('[data-rem]');
     if (!el || !remDraft) return;
     const r = remDraft[+el.dataset.i];
+    // iPhone saat tekerleği çevrilirken de 'change' gönderir; burada ekranı yeniden çizersek
+    // seçici kapanır. Bu yüzden sadece taslağı güncelliyoruz, ekran yeniden çizilmiyor.
     if (el.dataset.rem === 'daysBefore') r.daysBefore = +el.value;
     else if (/^\d{2}:\d{2}$/.test(el.value)) r.time = el.value;
-    render();
   });
 
   document.addEventListener('submit', async (e) => {
