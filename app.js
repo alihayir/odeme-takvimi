@@ -531,6 +531,9 @@
     // seçici kapanır. Bu yüzden sadece taslağı güncelliyoruz, ekran yeniden çizilmiyor.
     if (el.dataset.rem === 'daysBefore') r.daysBefore = +el.value;
     else if (/^\d{2}:\d{2}$/.test(el.value)) r.time = el.value;
+    // Kaydet düğmesini ekranı yeniden çizmeden güncelle.
+    const save = document.querySelector('[data-act="rem-save"]');
+    if (save) save.disabled = JSON.stringify(remDraft) === JSON.stringify(state.settings.reminders || []);
   });
 
   document.addEventListener('submit', async (e) => {
