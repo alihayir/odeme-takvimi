@@ -92,6 +92,14 @@
     if (!/^[a-z0-9.-]+\.[a-z]{2,}$/.test(d)) return `<span class="badge" style="${style}"><i>${esc(initials(b.name))}</i></span>`;
     return `<span class="badge logo" style="${style}"><img src="https://www.google.com/s2/favicons?domain=${esc(d)}&amp;sz=128" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.classList.add('nologo')"><i>${esc(initials(b.name))}</i></span>`;
   };
+  // Alarm adında birden fazla banka denk gelince kullanılan kısa ad (sunucudaki shortNameOf_ ile aynı kural).
+  const autoShort = (name) => {
+    name = String(name || '').trim();
+    if (/^[A-ZÇĞİÖŞÜ0-9]{2,4}$/.test(name)) return name;
+    const ini = name.split(/\s+/).flatMap((w) => w.replace(/([a-zçğıöşü])([A-ZÇĞİÖŞÜ])/g, '$1 $2').split(' ')).filter(Boolean)
+      .map((w) => w[0]).join('').slice(0, 3);
+    return (ini.length > 1 ? ini : ini + 'B').toLocaleUpperCase('tr-TR');
+  };
   const bankOf = (st) => state.banks.find((b) => b.id === st.bankId) || { name: st.bankName || 'Banka', color: '#6b7280' };
 
   let toastTimer;
@@ -404,7 +412,11 @@
     const swatches = COLORS.concat(COLORS.includes(b.color) ? [] : [b.color])
       .map((c) => `<button type="button" class="swatch" style="--c:${c}" data-color="${c}" aria-pressed="${c === b.color}" aria-label="${c}"></button>`).join('');
     openSheet(isNew ? 'Banka ekle' : b.name, `<form>
-        <div class="group"><label class="row"><span>Banka adı</span><input name="name" value="${esc(b.name)}" placeholder="ör. Yapı Kredi" required></label></div>
+        <div class="group">
+          <label class="row"><span>Banka adı</span><input name="name" value="${esc(b.name)}" placeholder="ör. Yapı Kredi" required></label>
+          <label class="row"><span>Kısa ad</span><input name="shortName" value="${esc(b.shortName || '')}" placeholder="${esc(b.name ? autoShort(b.name) : 'YK')}" maxlength="5" autocapitalize="characters" spellcheck="false"></label>
+        </div>
+        <p class="hint">Aynı saatte birden fazla bankanın alarmı denk gelirse alarm adında bu kısa ad kullanılır (ör. "VB 21.529,07 · EB 46.045,59"). Boş bırakırsan otomatik oluşur.</p>
         <div class="group-title">Renk</div>
         <div class="group"><div class="swatches">${swatches}</div><input type="hidden" name="color" value="${esc(b.color)}"></div>
 
@@ -438,7 +450,7 @@
       onSave: async (f) => {
         await mutate('saveBank', {
           bank: {
-            id: bank?.id, name: f.name.value, color: f.color.value, senders: f.senders.value, keyword: f.keyword.value, logoDomain: f.logoDomain.value,
+            id: bank?.id, name: f.name.value, color: f.color.value, senders: f.senders.value, keyword: f.keyword.value, logoDomain: f.logoDomain.value, shortName: f.shortName.value,
             windowStart: +f.windowStart.value, windowEnd: +f.windowEnd.value,
             amountLabels: f.amountLabels.value, dueLabels: f.dueLabels.value, active: f.active.checked,
           },
