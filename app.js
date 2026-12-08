@@ -315,7 +315,7 @@
       <div class="pay-top">${badge(L)}
         <div class="pay-bank"><strong>${esc(s.name)}</strong><small>Çekim · ${midDate(next)}</small></div>
         <span class="chip ${done ? 'ok' : d <= 1 ? 'warn' : ''}">${done ? 'Limit açıldı' : subWhen(s, next)}</span></div>
-      ${s.amount != null ? `<div class="pay-amt">${money(s.amount)}<span> TL</span></div>` : ''}
+      ${s.amount != null ? `<div class="pay-amt">${money(s.amount)}<span> TL</span></div>` : `<div class="pay-amt none"><span>Tutar girilmedi</span></div>`}
       <div class="pay-rem">${done ? '' : `${ICON.bell}<span class="${remDate < state.today ? 'past' : ''}">${shortDate(remDate)} ${esc(r.time)}</span>`}
         ${L.bank ? `${ICON.card}<span>${esc(L.bank.name)}</span>` : ''}</div>
       <div class="pay-actions">
@@ -330,7 +330,7 @@
   function rowSub({ s, next }) {
     const L = subLook(s), r = subRem(s);
     return `<button class="row row-item" data-act="edit-sub" data-id="${esc(s.id)}">${badge(L)}
-      <span class="grow"><strong>${esc(s.name)}</strong><small>Her ayın ${s.day}. günü · alarm ${subDayText(r.daysBefore).toLocaleLowerCase('tr-TR')} ${esc(r.time)}</small></span>
+      <span class="grow"><strong>${esc(s.name)}</strong><small>Her ayın ${s.day}. günü</small><small>Alarm: ${subDayText(r.daysBefore).toLocaleLowerCase('tr-TR')} ${esc(r.time)}</small></span>
       ${s.amount != null ? `<span class="amt">${money(s.amount)} TL</span>` : ''}${ICON.chev}</button>`;
   }
 
