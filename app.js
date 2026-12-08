@@ -38,7 +38,6 @@
   let busy = false;
   let lastLoad = 0;
   let remDraft = null; // ayarlar ekranındaki hatırlatma taslağı
-  let subDraft = null; // abonelikler ekranındaki hatırlatma taslağı
 
   // ------------------------------------------------------------ yardımcılar
   const ICON = {
@@ -281,18 +280,15 @@
   }
 
   // ------------------------------------------------------------ abonelikler
-  const subRem = () => state.settings.subReminder || { daysBefore: 1, time: '20:00' };
+  // Her aboneliğin kendi hatırlatması; eski kayıtlarda genel ayar (sunucudaki subRemOf_ ile aynı).
+  const subRem = (s) => (s && s.remind && /^\d{2}:\d{2}$/.test(s.remind.time) ? s.remind : state.settings.subReminder || { daysBefore: 1, time: '20:00' });
   const subDayText = (n) => (n === 0 ? 'Aynı gün' : `${n} gün önce`);
 
   function viewSubs() {
     const today = state.today, subs = state.subs || [];
-    if (!subDraft) subDraft = { ...subRem() };
-    const dirty = subDraft.daysBefore !== subRem().daysBefore || subDraft.time !== subRem().time;
     const list = subs.map((s) => ({ s, next: nextCharge(s, today) })).sort((a, b) => a.next.localeCompare(b.next) || a.s.name.localeCompare(b.s.name, 'tr'));
     const soon = list.filter((x) => diffDays(today, x.next) <= 7), later = list.filter((x) => diffDays(today, x.next) > 7);
     const total = subs.reduce((t, s) => t + (Number(s.amount) || 0), 0);
-    const opts = [0, 1, 2, 3, 4, 5, 6, 7].concat([0, 1, 2, 3, 4, 5, 6, 7].includes(subDraft.daysBefore) ? [] : [subDraft.daysBefore])
-      .map((n) => `<option value="${n}" ${n === subDraft.daysBefore ? 'selected' : ''}>${subDayText(n)}</option>`).join('');
 
     return header('Abonelikler', subs.length ? `${subs.length} abonelik` : 'Her ay karttan çekilenler',
       `<button class="icon-btn" data-act="add-sub" aria-label="Abonelik ekle">${ICON.plus}</button>`) + `<main class="content">
@@ -302,14 +298,7 @@
       ${total ? `<div class="group"><div class="row"><span>Aylık toplam</span><span class="val">${money(total)} TL</span></div></div>
         <p class="hint" style="margin-top:0">Abonelikler kart ekstrene yansıdığı için Ödemeler'deki toplama eklenmez.</p>` : ''}
       <button class="btn ghost wide" data-act="add-sub">${ICON.plus} Abonelik ekle</button>
-
-      <div class="group-title">Hatırlatma</div>
-      <div class="group"><div class="rem-row">
-        <select data-subrem="daysBefore" aria-label="Gün">${opts}</select>
-        <input type="time" data-subrem="time" value="${esc(subDraft.time)}" aria-label="Saat">
-      </div></div>
-      <div class="pay-actions" style="margin-top:0"><button class="btn primary" data-act="subrem-save" ${dirty ? '' : 'disabled'}>Kaydet</button></div>
-      <p class="hint" style="margin-top:0">Çekimden bu kadar önce, bu saatte alarm çalar. Ekstre alarmlarından ayrı kurulur; bunun için Kestirme otomasyonunun günde iki kez (ör. 10:00 ve 10:01) çalışması gerekir. "Limiti açtım" dediğin ayın alarmı kurulmaz.</p>
+      ${subs.length ? `<p class="hint">Her aboneliğin hatırlatma günü ve saati kendi sayfasında. Aynı güne düşenler tek alarmda toplanır. "Limiti açtım" dediğin ayın alarmı kurulmaz.</p>` : ''}
     </main>`;
   }
 
@@ -319,7 +308,7 @@
   }
 
   function cardSub({ s, next }) {
-    const L = subLook(s), done = (s.done || []).includes(next), r = subRem();
+    const L = subLook(s), done = (s.done || []).includes(next), r = subRem(s);
     const remDate = addDays(next, -r.daysBefore);
     const d = diffDays(state.today, next);
     return `<article class="pay" style="--c:${esc(L.color)}">
@@ -339,9 +328,9 @@
   }
 
   function rowSub({ s, next }) {
-    const L = subLook(s);
+    const L = subLook(s), r = subRem(s);
     return `<button class="row row-item" data-act="edit-sub" data-id="${esc(s.id)}">${badge(L)}
-      <span class="grow"><strong>${esc(s.name)}</strong><small>Her ayın ${s.day}. günü · ${shortDate(next)}${L.bank ? ' · ' + esc(L.bank.name) : ''}</small></span>
+      <span class="grow"><strong>${esc(s.name)}</strong><small>Her ayın ${s.day}. günü · alarm ${subDayText(r.daysBefore).toLocaleLowerCase('tr-TR')} ${esc(r.time)}</small></span>
       ${s.amount != null ? `<span class="amt">${money(s.amount)} TL</span>` : ''}${ICON.chev}</button>`;
   }
 
@@ -350,6 +339,9 @@
     const s = sub || { name: '', day: +state.today.slice(8, 10), amount: null, bankId: '', logoDomain: '' };
     const days = Array.from({ length: 31 }, (_, i) => i + 1).map((d) => `<option value="${d}" ${d === s.day ? 'selected' : ''}>${d}</option>`).join('');
     const banks = `<option value="">Seçilmedi</option>` + state.banks.map((b) => `<option value="${esc(b.id)}" ${b.id === s.bankId ? 'selected' : ''}>${esc(b.name)}</option>`).join('');
+    const r = isNew ? { daysBefore: 1, time: '20:00' } : subRem(s);
+    const remOpts = [0, 1, 2, 3, 4, 5, 6, 7].concat([0, 1, 2, 3, 4, 5, 6, 7].includes(r.daysBefore) ? [] : [r.daysBefore])
+      .map((n) => `<option value="${n}" ${n === r.daysBefore ? 'selected' : ''}>${subDayText(n)}</option>`).join('');
     openSheet(isNew ? 'Abonelik ekle' : s.name, `<form>
         <div class="group">
           <label class="row"><span>Ad</span><input name="name" value="${esc(s.name)}" placeholder="ör. YouTube Premium" required></label>
@@ -358,13 +350,21 @@
           <label class="row"><span>Kart</span><select name="bankId">${banks}</select></label>
         </div>
         <p class="hint">Aynı servisi birden fazla ekleyebilirsin; alarmda ayırt etmek için adını farklı yaz (ör. Claude (iş), Claude (kişisel)). Dövizle çekilen aboneliklerde yaklaşık TL yaz ya da boş bırak. Ayın 29–31'i seçilirse kısa aylarda ayın son günü sayılır.</p>
+        <div class="group-title">Hatırlatma</div>
+        <div class="group"><div class="rem-row">
+          <select name="remDays" aria-label="Gün">${remOpts}</select>
+          <input type="time" name="remTime" value="${esc(r.time)}" aria-label="Saat">
+        </div></div>
+        <p class="hint">Gün içinde çekilenlerde (ör. öğleden sonra) "Aynı gün" ve sabah bir saat, gece çekilenlerde "1 gün önce" seç. Saat, Kestirme otomasyonunun çalıştığı saatten (10:00) sonra olmalı.</p>
         <div class="group"><label class="row stack"><span>Logo için web sitesi <em>· isteğe bağlı</em></span><input name="logoDomain" value="${esc(s.logoDomain || '')}" placeholder="${esc(guessDomain(s.name) || 'ornek.com')}" inputmode="url" autocapitalize="off" spellcheck="false"></label></div>
       </form>`, {
       onSave: async (f) => {
         const raw = f.amount.value.trim(), amount = raw ? parseAmount(raw) : null;
         if (raw && !isFinite(amount)) throw new Error('Geçerli bir tutar gir');
         if (!f.name.value.trim()) throw new Error('Abonelik adı gerekli');
-        await mutate('saveSub', { sub: { id: sub?.id, name: f.name.value, day: +f.day.value, amount, bankId: f.bankId.value, logoDomain: f.logoDomain.value } }, 'Abonelik kaydedildi');
+        if (!/^\d{2}:\d{2}$/.test(f.remTime.value)) throw new Error('Hatırlatma saatini seç');
+        const remind = { daysBefore: +f.remDays.value, time: f.remTime.value };
+        await mutate('saveSub', { sub: { id: sub?.id, name: f.name.value, day: +f.day.value, amount, bankId: f.bankId.value, logoDomain: f.logoDomain.value, remind } }, 'Abonelik kaydedildi');
       },
       onDelete: isNew ? null : async () => { await mutate('deleteSub', { id: sub.id }, 'Abonelik silindi'); },
       deleteText: 'Aboneliği sil',
@@ -578,7 +578,6 @@
     if (tabBtn) {
       tab = tabBtn.dataset.tab;
       if (tab === 'settings') remDraft = null;
-      if (tab === 'subs') subDraft = null;
       render(); window.scrollTo(0, 0);
       return;
     }
@@ -608,11 +607,6 @@
           if (done) toast('Bu ayın alarmı kurulmayacak', { action: 'Geri al', onAction: () => mutate('setSubDone', { id, date, done: false }).catch((err) => toast(err.message, { error: true })) });
           break;
         }
-        case 'subrem-save':
-          t.disabled = true;
-          await mutate('saveSettings', { settings: { subReminder: subDraft } }, 'Hatırlatma kaydedildi');
-          subDraft = null; render();
-          break;
         case 'scale-reset':
           applyScale(1);
           render();
@@ -662,15 +656,6 @@
       render();
       return;
     }
-    const se = e.target.closest('[data-subrem]');
-    if (se && subDraft) {
-      // Ekstre hatırlatmalarındaki gibi: ekranı yeniden çizmeden (iPhone saat seçicisi kapanmasın).
-      if (se.dataset.subrem === 'daysBefore') subDraft.daysBefore = +se.value;
-      else if (/^\d{2}:\d{2}$/.test(se.value)) subDraft.time = se.value;
-      const btn = document.querySelector('[data-act="subrem-save"]');
-      if (btn) btn.disabled = subDraft.daysBefore === subRem().daysBefore && subDraft.time === subRem().time;
-      return;
-    }
     const el = e.target.closest('[data-rem]');
     if (!el || !remDraft) return;
     const r = remDraft[+el.dataset.i];
@@ -704,8 +689,8 @@
     const db = {
       settings: { reminders: [{ daysBefore: 1, time: '09:00' }, { daysBefore: 0, time: '09:00' }], subReminder: { daysBefore: 1, time: '20:00' } },
       subs: [
-        { id: 'sub-yt', name: 'YouTube Premium', day: +addDays(today, 1).slice(8), amount: 79.99, bankId: 'garanti', done: [] },
-        { id: 'sub-c1', name: 'Claude (iş)', day: +addDays(today, 5).slice(8), amount: null, bankId: 'enpara', done: [] },
+        { id: 'sub-yt', name: 'YouTube Premium', day: +addDays(today, 1).slice(8), amount: 79.99, bankId: 'garanti', done: [], remind: { daysBefore: 0, time: '10:30' } },
+        { id: 'sub-c1', name: 'Claude (iş)', day: +addDays(today, 5).slice(8), amount: null, bankId: 'enpara', done: [], remind: { daysBefore: 1, time: '20:00' } },
         { id: 'sub-c2', name: 'Claude (kişisel)', day: +addDays(today, 12).slice(8), amount: 900, bankId: 'enpara', done: [] },
         { id: 'sub-gm', name: 'Gemini', day: +addDays(today, 20).slice(8), amount: 719.99, bankId: '', done: [] },
       ],
