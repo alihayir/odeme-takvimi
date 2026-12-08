@@ -38,6 +38,7 @@
   let busy = false;
   let lastLoad = 0;
   let remDraft = null; // ayarlar ekranındaki hatırlatma taslağı
+  let subDraft = null; // abonelikler ekranındaki hatırlatma taslağı
 
   // ------------------------------------------------------------ yardımcılar
   const ICON = {
@@ -50,6 +51,7 @@
     warn: '<svg viewBox="0 0 24 24"><path d="M12 3 2 20h20L12 3zM12 10v4.5M12 17.5v.01"/></svg>',
     leaf: '<svg viewBox="0 0 24 24"><path d="M5 19c0-8 5-13 15-14-1 10-6 15-14 15M5 19l7-7"/></svg>',
     scan: '<svg viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M4 12h16"/></svg>',
+    card: '<svg viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="3"/><path d="M2.5 9.5h19"/></svg>',
   };
 
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -101,6 +103,24 @@
     return (ini.length > 1 ? ini : ini + 'B').toLocaleUpperCase('tr-TR');
   };
   const bankOf = (st) => state.banks.find((b) => b.id === st.bankId) || { name: st.bankName || 'Banka', color: '#6b7280' };
+
+  // Abonelikler: her ay "day" gününde çekilir; kısa aylarda ayın son günü (sunucudaki nextCharge_ ile aynı kural).
+  const chargeIn = (day, y, m) => new Date(Date.UTC(y, m - 1, Math.min(day, new Date(Date.UTC(y, m, 0)).getUTCDate()))).toISOString().slice(0, 10);
+  const nextCharge = (sub, ymd) => {
+    const [y, m] = ymd.split('-').map(Number), c = chargeIn(sub.day, y, m);
+    return c >= ymd ? c : chargeIn(sub.day, y + (m === 12 ? 1 : 0), m === 12 ? 1 : m + 1);
+  };
+  // Bilinen servislerin logosu kendiliğinden gelsin.
+  const SUB_LOGOS = [[/youtube/, 'youtube.com'], [/gemini|google one/, 'gemini.google.com'], [/claude|anthropic/, 'claude.ai'],
+    [/chatgpt|openai/, 'openai.com'], [/netflix/, 'netflix.com'], [/spotify/, 'spotify.com'], [/disney/, 'disneyplus.com'],
+    [/prime|amazon/, 'primevideo.com'], [/icloud|apple/, 'apple.com'], [/exxen/, 'exxen.com'], [/microsoft|office|xbox/, 'microsoft.com'],
+    [/playstation|psn/, 'playstation.com'], [/duolingo/, 'duolingo.com'], [/canva/, 'canva.com'], [/github/, 'github.com']];
+  const guessDomain = (name) => (SUB_LOGOS.find(([re]) => re.test(String(name).toLocaleLowerCase('tr-TR'))) || [])[1] || '';
+  const subLook = (s) => {
+    const bank = state.banks.find((b) => b.id === s.bankId);
+    const color = bank ? bank.color : COLORS[[...String(s.name)].reduce((t, c) => t + c.charCodeAt(0), 0) % COLORS.length];
+    return { name: s.name, color, senders: [], logoDomain: s.logoDomain || guessDomain(s.name), bank };
+  };
 
   let toastTimer;
   function toast(msg, opts = {}) {
@@ -166,7 +186,7 @@
     $tabbar.querySelectorAll('[data-tab]').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
     if (!connected()) { $app.innerHTML = viewConnect(); return; }
     if (!state) { $app.innerHTML = viewSkeleton(); return; }
-    $app.innerHTML = tab === 'banks' ? viewBanks() : tab === 'settings' ? viewSettings() : viewPayments();
+    $app.innerHTML = tab === 'banks' ? viewBanks() : tab === 'settings' ? viewSettings() : tab === 'subs' ? viewSubs() : viewPayments();
   }
 
   function viewSkeleton() {
@@ -260,8 +280,99 @@
       <span class="amt">${money(s.amount)} TL</span>${ICON.chev}</button>`;
   }
 
+  // ------------------------------------------------------------ abonelikler
+  const subRem = () => state.settings.subReminder || { daysBefore: 1, time: '20:00' };
+  const subDayText = (n) => (n === 0 ? 'Aynı gün' : `${n} gün önce`);
+
+  function viewSubs() {
+    const today = state.today, subs = state.subs || [];
+    if (!subDraft) subDraft = { ...subRem() };
+    const dirty = subDraft.daysBefore !== subRem().daysBefore || subDraft.time !== subRem().time;
+    const list = subs.map((s) => ({ s, next: nextCharge(s, today) })).sort((a, b) => a.next.localeCompare(b.next) || a.s.name.localeCompare(b.s.name, 'tr'));
+    const soon = list.filter((x) => diffDays(today, x.next) <= 7), later = list.filter((x) => diffDays(today, x.next) > 7);
+    const total = subs.reduce((t, s) => t + (Number(s.amount) || 0), 0);
+    const opts = [0, 1, 2, 3, 4, 5, 6, 7].concat([0, 1, 2, 3, 4, 5, 6, 7].includes(subDraft.daysBefore) ? [] : [subDraft.daysBefore])
+      .map((n) => `<option value="${n}" ${n === subDraft.daysBefore ? 'selected' : ''}>${subDayText(n)}</option>`).join('');
+
+    return header('Abonelikler', subs.length ? `${subs.length} abonelik` : 'Her ay karttan çekilenler',
+      `<button class="icon-btn" data-act="add-sub" aria-label="Abonelik ekle">${ICON.plus}</button>`) + `<main class="content">
+      ${subs.length ? '' : `<div class="empty">Henüz abonelik yok.<br>YouTube, Gemini, Claude gibi her ay karttan çekilen ödemeleri ekle; çekimden önce limit açmayı hatırlatayım.</div>`}
+      ${soon.length ? `<h2 class="sec">Yaklaşan</h2><div class="stack">${soon.map(cardSub).join('')}</div>` : ''}
+      ${later.length ? `<h2 class="sec">Sonra</h2><div class="group">${later.map(rowSub).join('')}</div>` : ''}
+      ${total ? `<div class="group"><div class="row"><span>Aylık toplam</span><span class="val">${money(total)} TL</span></div></div>
+        <p class="hint" style="margin-top:0">Abonelikler kart ekstrene yansıdığı için Ödemeler'deki toplama eklenmez.</p>` : ''}
+      <button class="btn ghost wide" data-act="add-sub">${ICON.plus} Abonelik ekle</button>
+
+      <div class="group-title">Hatırlatma</div>
+      <div class="group"><div class="rem-row">
+        <select data-subrem="daysBefore" aria-label="Gün">${opts}</select>
+        <input type="time" data-subrem="time" value="${esc(subDraft.time)}" aria-label="Saat">
+      </div></div>
+      <div class="pay-actions" style="margin-top:0"><button class="btn primary" data-act="subrem-save" ${dirty ? '' : 'disabled'}>Kaydet</button></div>
+      <p class="hint" style="margin-top:0">Çekimden bu kadar önce, bu saatte alarm çalar. Ekstre alarmlarından ayrı kurulur; bunun için Kestirme otomasyonunun günde iki kez (ör. 10:00 ve 10:01) çalışması gerekir. "Limiti açtım" dediğin ayın alarmı kurulmaz.</p>
+    </main>`;
+  }
+
+  function subWhen(s, next) {
+    const d = diffDays(state.today, next);
+    return d === 0 ? 'Bugün' : d === 1 ? 'Yarın' : `${d} gün`;
+  }
+
+  function cardSub({ s, next }) {
+    const L = subLook(s), done = (s.done || []).includes(next), r = subRem();
+    const remDate = addDays(next, -r.daysBefore);
+    const d = diffDays(state.today, next);
+    return `<article class="pay" style="--c:${esc(L.color)}">
+      <div class="pay-top">${badge(L)}
+        <div class="pay-bank"><strong>${esc(s.name)}</strong><small>Çekim · ${midDate(next)}</small></div>
+        <span class="chip ${done ? 'ok' : d <= 1 ? 'warn' : ''}">${done ? 'Limit açıldı' : subWhen(s, next)}</span></div>
+      ${s.amount != null ? `<div class="pay-amt">${money(s.amount)}<span> TL</span></div>` : ''}
+      <div class="pay-rem">${done ? '' : `${ICON.bell}<span class="${remDate < state.today ? 'past' : ''}">${shortDate(remDate)} ${esc(r.time)}</span>`}
+        ${L.bank ? `${ICON.card}<span>${esc(L.bank.name)}</span>` : ''}</div>
+      <div class="pay-actions">
+        ${done
+          ? `<button class="btn soft" data-act="sub-done" data-id="${esc(s.id)}" data-date="${next}" data-v="0">Geri al</button>`
+          : `<button class="btn primary" data-act="sub-done" data-id="${esc(s.id)}" data-date="${next}" data-v="1">${ICON.check} Limiti açtım</button>`}
+        <button class="btn soft" data-act="edit-sub" data-id="${esc(s.id)}">Düzenle</button>
+      </div>
+    </article>`;
+  }
+
+  function rowSub({ s, next }) {
+    const L = subLook(s);
+    return `<button class="row row-item" data-act="edit-sub" data-id="${esc(s.id)}">${badge(L)}
+      <span class="grow"><strong>${esc(s.name)}</strong><small>Her ayın ${s.day}. günü · ${shortDate(next)}${L.bank ? ' · ' + esc(L.bank.name) : ''}</small></span>
+      ${s.amount != null ? `<span class="amt">${money(s.amount)} TL</span>` : ''}${ICON.chev}</button>`;
+  }
+
+  function subSheet(sub) {
+    const isNew = !sub;
+    const s = sub || { name: '', day: +state.today.slice(8, 10), amount: null, bankId: '', logoDomain: '' };
+    const days = Array.from({ length: 31 }, (_, i) => i + 1).map((d) => `<option value="${d}" ${d === s.day ? 'selected' : ''}>${d}</option>`).join('');
+    const banks = `<option value="">Seçilmedi</option>` + state.banks.map((b) => `<option value="${esc(b.id)}" ${b.id === s.bankId ? 'selected' : ''}>${esc(b.name)}</option>`).join('');
+    openSheet(isNew ? 'Abonelik ekle' : s.name, `<form>
+        <div class="group">
+          <label class="row"><span>Ad</span><input name="name" value="${esc(s.name)}" placeholder="ör. YouTube Premium" required></label>
+          <label class="row"><span>Her ayın</span><select name="day">${days}</select></label>
+          <label class="row"><span>Tutar (TL)</span><input name="amount" inputmode="decimal" placeholder="isteğe bağlı" value="${s.amount == null ? '' : esc(money(s.amount))}"></label>
+          <label class="row"><span>Kart</span><select name="bankId">${banks}</select></label>
+        </div>
+        <p class="hint">Aynı servisi birden fazla ekleyebilirsin; alarmda ayırt etmek için adını farklı yaz (ör. Claude (iş), Claude (kişisel)). Dövizle çekilen aboneliklerde yaklaşık TL yaz ya da boş bırak. Ayın 29–31'i seçilirse kısa aylarda ayın son günü sayılır.</p>
+        <div class="group"><label class="row stack"><span>Logo için web sitesi <em>· isteğe bağlı</em></span><input name="logoDomain" value="${esc(s.logoDomain || '')}" placeholder="${esc(guessDomain(s.name) || 'ornek.com')}" inputmode="url" autocapitalize="off" spellcheck="false"></label></div>
+      </form>`, {
+      onSave: async (f) => {
+        const raw = f.amount.value.trim(), amount = raw ? parseAmount(raw) : null;
+        if (raw && !isFinite(amount)) throw new Error('Geçerli bir tutar gir');
+        if (!f.name.value.trim()) throw new Error('Abonelik adı gerekli');
+        await mutate('saveSub', { sub: { id: sub?.id, name: f.name.value, day: +f.day.value, amount, bankId: f.bankId.value, logoDomain: f.logoDomain.value } }, 'Abonelik kaydedildi');
+      },
+      onDelete: isNew ? null : async () => { await mutate('deleteSub', { id: sub.id }, 'Abonelik silindi'); },
+      deleteText: 'Aboneliği sil',
+    });
+  }
+
   function viewBanks() {
-    const tone = { done: 'ok', scanning: 'accent', missing: 'warn', off: '', idle: '' };
+    const tone ={ done: 'ok', scanning: 'accent', missing: 'warn', off: '', idle: '' };
     const rows = state.banks.map((b) => `<button class="row row-item" data-act="edit-bank" data-id="${esc(b.id)}">${badge(b)}
         <span class="grow"><strong>${esc(b.name)}</strong><small>Kesim aralığı ${b.windowStart}–${b.windowEnd} · ${esc((b.senders || []).join(', '))}</small></span>
         ${b.status && b.status.text ? `<span class="chip ${tone[b.status.code] || ''}">${esc(chipText(b.status))}</span>` : ''}${ICON.chev}</button>`).join('');
@@ -467,6 +578,7 @@
     if (tabBtn) {
       tab = tabBtn.dataset.tab;
       if (tab === 'settings') remDraft = null;
+      if (tab === 'subs') subDraft = null;
       render(); window.scrollTo(0, 0);
       return;
     }
@@ -487,6 +599,20 @@
           statementSheet(null); break;
         case 'edit-bank': bankSheet(state.banks.find((b) => b.id === id)); break;
         case 'add-bank': bankSheet(null); break;
+        case 'add-sub': subSheet(null); break;
+        case 'edit-sub': subSheet(state.subs.find((s) => s.id === id)); break;
+        case 'sub-done': {
+          const done = t.dataset.v === '1', date = t.dataset.date;
+          t.disabled = true;
+          await mutate('setSubDone', { id, date, done });
+          if (done) toast('Bu ayın alarmı kurulmayacak', { action: 'Geri al', onAction: () => mutate('setSubDone', { id, date, done: false }).catch((err) => toast(err.message, { error: true })) });
+          break;
+        }
+        case 'subrem-save':
+          t.disabled = true;
+          await mutate('saveSettings', { settings: { subReminder: subDraft } }, 'Hatırlatma kaydedildi');
+          subDraft = null; render();
+          break;
         case 'scale-reset':
           applyScale(1);
           render();
@@ -536,6 +662,15 @@
       render();
       return;
     }
+    const se = e.target.closest('[data-subrem]');
+    if (se && subDraft) {
+      // Ekstre hatırlatmalarındaki gibi: ekranı yeniden çizmeden (iPhone saat seçicisi kapanmasın).
+      if (se.dataset.subrem === 'daysBefore') subDraft.daysBefore = +se.value;
+      else if (/^\d{2}:\d{2}$/.test(se.value)) subDraft.time = se.value;
+      const btn = document.querySelector('[data-act="subrem-save"]');
+      if (btn) btn.disabled = subDraft.daysBefore === subRem().daysBefore && subDraft.time === subRem().time;
+      return;
+    }
     const el = e.target.closest('[data-rem]');
     if (!el || !remDraft) return;
     const r = remDraft[+el.dataset.i];
@@ -567,7 +702,13 @@
   const demo = (() => {
     const today = localToday();
     const db = {
-      settings: { reminders: [{ daysBefore: 1, time: '09:00' }, { daysBefore: 0, time: '09:00' }] },
+      settings: { reminders: [{ daysBefore: 1, time: '09:00' }, { daysBefore: 0, time: '09:00' }], subReminder: { daysBefore: 1, time: '20:00' } },
+      subs: [
+        { id: 'sub-yt', name: 'YouTube Premium', day: +addDays(today, 1).slice(8), amount: 79.99, bankId: 'garanti', done: [] },
+        { id: 'sub-c1', name: 'Claude (iş)', day: +addDays(today, 5).slice(8), amount: null, bankId: 'enpara', done: [] },
+        { id: 'sub-c2', name: 'Claude (kişisel)', day: +addDays(today, 12).slice(8), amount: 900, bankId: 'enpara', done: [] },
+        { id: 'sub-gm', name: 'Gemini', day: +addDays(today, 20).slice(8), amount: 719.99, bankId: '', done: [] },
+      ],
       banks: [
         { id: 'garanti', name: 'Garanti BBVA', color: '#1f9d6b', senders: ['dekont@garantibbva.com.tr'], windowStart: 28, windowEnd: 30, amountLabels: ['Dönem Borcunuz'], dueLabels: ['Son Ödeme Tarihi'], keyword: 'ekstre', active: true },
         { id: 'vakifbank', name: 'VakıfBank', color: '#f5b400', senders: ['kkm.ekstre@vakifbank.com.tr'], windowStart: 27, windowEnd: 29, amountLabels: ['Toplam Borç Bakiyesi'], dueLabels: ['Son Ödeme Tarihi'], keyword: '', active: true },
@@ -587,7 +728,7 @@
       ],
     };
     const snapshot = () => JSON.parse(JSON.stringify({
-      ok: true, today, settings: db.settings, statements: db.statements, log: db.log,
+      ok: true, today, settings: db.settings, statements: db.statements, log: db.log, subs: db.subs,
       banks: db.banks.map((b) => ({ ...b, status: b.active ? { code: 'idle', text: 'Sonraki tarama ' + b.windowStart + ' ' + fShort.format(utc(today)).split(' ')[1] } : { code: 'off', text: 'Kapalı' } })),
       meta: { lastScanAt: Date.now() - 6 * 864e5, scanActive: false },
     }));
@@ -596,7 +737,18 @@
       async call(action, d) {
         await wait();
         if (action === 'setPaid') db.statements.find((s) => s.id === d.id).paid = d.paid;
-        if (action === 'saveSettings') db.settings.reminders = d.settings.reminders.slice().sort((a, b) => b.daysBefore - a.daysBefore);
+        if (action === 'saveSettings' && d.settings.reminders) db.settings.reminders = d.settings.reminders.slice().sort((a, b) => b.daysBefore - a.daysBefore);
+        if (action === 'saveSettings' && d.settings.subReminder) db.settings.subReminder = { ...d.settings.subReminder };
+        if (action === 'saveSub') {
+          const s = d.sub, ex = db.subs.find((x) => x.id === s.id);
+          if (!String(s.name).trim()) throw new Error('Abonelik adı gerekli');
+          if (ex) Object.assign(ex, s); else db.subs.push({ ...s, id: 'sub-' + Date.now(), done: [] });
+        }
+        if (action === 'deleteSub') db.subs = db.subs.filter((s) => s.id !== d.id);
+        if (action === 'setSubDone') {
+          const s = db.subs.find((x) => x.id === d.id);
+          s.done = s.done.filter((x) => x !== d.date).concat(d.done ? [d.date] : []);
+        }
         if (action === 'deleteStatement') db.statements = db.statements.filter((s) => s.id !== d.id);
         if (action === 'deleteBank') db.banks = db.banks.filter((b) => b.id !== d.id);
         if (action === 'saveStatement') {
