@@ -98,7 +98,8 @@ h1 { margin: 0.125rem 0 0; font-size: 1.75rem; line-height: 1.1; letter-spacing:
 /* ---------- ödeme kartı ---------- */
 .stack { display: flex; flex-direction: column; gap: 0.75rem; }
 .pay { background: var(--card); border-radius: var(--radius); padding: 0.8125rem 0.875rem; box-shadow: var(--shadow); position: relative; overflow: hidden; }
-.pay::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 0.25rem; background: var(--c); }
+/* Süs katmanı: dokunmaları yutmasın (Aurora'da tüm kartı kaplıyor, düğmelerin üstüne biniyordu). */
+.pay::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 0.25rem; background: var(--c); pointer-events: none; }
 .pay-top { display: flex; align-items: center; gap: 0.75rem; }
 .pay-bank { flex: 1; min-width: 0; }
 .pay-bank strong { display: block; font-size: 1rem; }
